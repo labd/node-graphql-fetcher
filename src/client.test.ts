@@ -119,6 +119,32 @@ describe("gqlClientFetch", () => {
 		);
 	});
 
+	it("posts the query without a hash outside a secure context", async () => {
+		vi.stubGlobal("crypto", undefined);
+		const spy = spyOnFetch();
+		server.use(
+			http.post("https://localhost/graphql", () =>
+				HttpResponse.text(successResponse),
+			),
+		);
+
+		try {
+			const gqlResponse = await persistedFetcher(query, { myVar: "baz" });
+
+			expect(gqlResponse).toEqual(response);
+			expect(spy).toHaveBeenCalledTimes(1);
+			expect(spy).toHaveBeenCalledWith(
+				"https://localhost/graphql?op=myQuery",
+				expect.objectContaining({
+					method: "POST",
+					body: JSON.stringify({ query: query, variables: { myVar: "baz" } }),
+				}),
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("should perform a persisted query when enabled", async () => {
 		const spy = spyOnFetch();
 		server.use(
@@ -256,7 +282,10 @@ describe("gqlClientFetch", () => {
 		const fetcher = initClientFetcher("https://localhost/graphql", {
 			defaultTimeout: 1,
 		});
-		const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+		// A signal that never fires, as a real 1 ms timeout races the hashing.
+		const timeoutSpy = vi
+			.spyOn(AbortSignal, "timeout")
+			.mockReturnValue(new AbortController().signal);
 		const spy = spyOnFetch();
 		server.use(
 			http.post("https://localhost/graphql", () =>
@@ -271,6 +300,7 @@ describe("gqlClientFetch", () => {
 		vi.runAllTimers();
 
 		expect(timeoutSpy).toHaveBeenCalledWith(1);
+		timeoutSpy.mockRestore();
 
 		// It should not try to POST the query if the persisted query cannot be parsed
 		expect(spy).toHaveBeenCalledTimes(1);

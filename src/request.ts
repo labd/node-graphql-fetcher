@@ -14,6 +14,11 @@ export const isPersistedQuery = <TVariables>(
 	return request.documentId !== undefined;
 };
 
+/** Whether the request names its query by an automatic persisted query hash. */
+export const hasQueryHash = <TVariables>(
+	request: GraphQLRequest<TVariables>,
+): boolean => "persistedQuery" in request.extensions;
+
 export const createRequestSearchParams = <TVariables>(
 	request: GraphQLRequest<TVariables>,
 ) => {
@@ -101,12 +106,13 @@ export const createRequest = async <TVariables>(
 	 * used for allowlisting of query documents
 	 */
 	if (!documentId || request.includeQuery) {
-		request.extensions = {
-			persistedQuery: {
-				version: 1,
-				sha256Hash: await createSha256(query),
-			},
-		};
+		const sha256Hash = await createSha256(query);
+		// Without Web Crypto there is no hash, so the request carries the query only.
+		if (sha256Hash) {
+			request.extensions = {
+				persistedQuery: { version: 1, sha256Hash },
+			};
+		}
 	}
 	return request;
 };
