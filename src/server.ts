@@ -1,6 +1,6 @@
 import type { DocumentTypeDecoration } from "@graphql-typed-document-node/core";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { type GraphQLError, print } from "graphql";
+import type { GraphQLError } from "graphql";
 import { toe } from "graphql-toe";
 import { GraphQLFetcherError } from "./errors";
 import {
@@ -13,6 +13,7 @@ import {
 	type NextFetchRequestConfig,
 	type OnGraphQLErrors,
 	type OnRequestError,
+	printDocument,
 	reportGraphQLErrors,
 	reportRequestError,
 } from "./helpers";
@@ -165,10 +166,7 @@ export const initServerFetcher =
 		{ cache, next = {} }: CacheOptions,
 		options: RequestOptions = {},
 	): Promise<GqlResponse<TResponse>> => {
-		const query =
-			typeof astNode === "string" || astNode instanceof String
-				? astNode.toString()
-				: print(astNode as Parameters<typeof print>[0]);
+		const query = await printDocument(astNode);
 
 		const documentId = createDocumentId(astNode);
 		const request = await createRequest(

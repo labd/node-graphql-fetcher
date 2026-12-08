@@ -1,5 +1,5 @@
 import type { DocumentTypeDecoration } from "@graphql-typed-document-node/core";
-import { type GraphQLError, print } from "graphql";
+import type { GraphQLError } from "graphql";
 import { toe } from "graphql-toe";
 import { GraphQLFetcherError } from "./errors";
 import {
@@ -11,6 +11,7 @@ import {
 	mergeHeaders,
 	type OnGraphQLErrors,
 	type OnRequestError,
+	printDocument,
 	reportGraphQLErrors,
 	reportRequestError,
 } from "./helpers";
@@ -18,6 +19,7 @@ import {
 	createRequest,
 	createRequestBody,
 	createRequestURL,
+	hasQueryHash,
 	isPersistedQuery,
 } from "./request";
 
@@ -202,10 +204,7 @@ export const initClientFetcher =
 			options.signal = AbortSignal.timeout(defaultTimeout);
 		}
 
-		const query =
-			typeof astNode === "string" || astNode instanceof String
-				? astNode.toString()
-				: print(astNode as Parameters<typeof print>[0]);
+		const query = await printDocument(astNode);
 		const documentId = createDocumentId(astNode);
 		const request = await createRequest(
 			query,
@@ -230,8 +229,12 @@ export const initClientFetcher =
 		const execute = async (): Promise<GqlResponse<TResponse>> => {
 			let response: GqlResponse<TResponse> | undefined;
 
-			// For queries we can use GET requests if persisted queries are enabled
-			if (queryType === "query" && (apq || isPersistedQuery(request))) {
+			// For queries we can use GET requests if persisted queries are enabled,
+			// and the query is named by a document id or a hash
+			if (
+				queryType === "query" &&
+				(isPersistedQuery(request) || (apq && hasQueryHash(request)))
+			) {
 				const url = createRequestURL(endpoint, request);
 				const parsed = await parseResponse<GqlResponse<TResponse>>(
 					() =>

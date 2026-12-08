@@ -1,4 +1,3 @@
-import { createHash } from "@apollo/utils.createhash";
 import type { DocumentTypeDecoration } from "@graphql-typed-document-node/core";
 
 export const extractOperationName = (query: string) => {
@@ -176,11 +175,39 @@ export const pruneObject = <T>(object: T): Partial<T> => {
 
 const isNotEmpty = (value: unknown) => value && Object.keys(value).length > 0;
 
-// createSha256 creates a sha256 hash from a message with the same algorithm as
-// Apollo Server, so we know for certain the same hash is used for automatic
-// persisted queries
-export const createSha256 = async (message: string) =>
-	createHash("sha256").update(message).digest("hex");
+/**
+ * The lowercase hex SHA-256 of `message`, the hash automatic persisted queries
+ * expect. Undefined where Web Crypto is unavailable, which in a browser is any
+ * page outside a secure context (HTTPS or localhost).
+ */
+export const createSha256 = async (
+	message: string,
+): Promise<string | undefined> => {
+	const subtle = globalThis.crypto?.subtle;
+	if (!subtle) {
+		return undefined;
+	}
+	const digest = await subtle.digest(
+		"SHA-256",
+		new TextEncoder().encode(message),
+	);
+	return Array.from(new Uint8Array(digest), (byte) =>
+		byte.toString(16).padStart(2, "0"),
+	).join("");
+};
+
+/**
+ * The query text of a document: a string document as it is, an AST printed
+ * with graphql's `print`, which is loaded only then, so a site that sends
+ * string documents never ships it.
+ */
+export const printDocument = async (document: unknown): Promise<string> => {
+	if (typeof document === "string" || document instanceof String) {
+		return document.toString();
+	}
+	const { print } = await import("graphql");
+	return print(document as Parameters<typeof print>[0]);
+};
 
 /**
  * Check if the response has a PersistedQueryNotFound error.
