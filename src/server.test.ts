@@ -381,8 +381,6 @@ describe("gqlServerFetch", () => {
 	});
 
 	it("should not use a default timeout duration if not set", async () => {
-		vi.useFakeTimers();
-
 		const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
 		const spy = spyOnFetch();
 		server.use(
@@ -397,16 +395,16 @@ describe("gqlServerFetch", () => {
 
 		await gqlServerFetch(query, { myVar: "baz" }, {});
 
-		vi.runAllTimers();
-
 		expect(timeoutSpy).toHaveBeenCalledTimes(0);
 		expect(spy).toHaveBeenCalledTimes(1);
+		timeoutSpy.mockRestore();
 	});
 
 	it("should use the provided timeout duration", async () => {
-		vi.useFakeTimers();
-
-		const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+		// A signal that never fires, as a real 1 ms timeout races the request.
+		const timeoutSpy = vi
+			.spyOn(AbortSignal, "timeout")
+			.mockReturnValue(new AbortController().signal);
 		const spy = spyOnFetch();
 		server.use(
 			http.get("https://localhost/graphql", () =>
@@ -421,7 +419,6 @@ describe("gqlServerFetch", () => {
 
 		await gqlServerFetch(query, { myVar: "baz" }, {});
 
-		vi.runAllTimers();
 		expect(timeoutSpy).toHaveBeenCalledTimes(1);
 		expect(timeoutSpy).toHaveBeenCalledWith(1);
 		expect(spy).toHaveBeenCalledTimes(1);
@@ -446,6 +443,7 @@ describe("gqlServerFetch", () => {
 				signal: expect.any(AbortSignal),
 			},
 		);
+		timeoutSpy.mockRestore();
 	});
 
 	// This seems as if we test fetch itself but we're actually testing whether the fetcher properly propagates the fetch errors to the package consumers
