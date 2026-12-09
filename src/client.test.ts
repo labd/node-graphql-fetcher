@@ -278,7 +278,6 @@ describe("gqlClientFetch", () => {
 	});
 
 	it("should use the provided timeout duration", async () => {
-		vi.useFakeTimers();
 		const fetcher = initClientFetcher("https://localhost/graphql", {
 			defaultTimeout: 1,
 		});
@@ -296,8 +295,6 @@ describe("gqlClientFetch", () => {
 		await fetcher(query, {
 			myVar: "baz",
 		});
-
-		vi.runAllTimers();
 
 		expect(timeoutSpy).toHaveBeenCalledWith(1);
 		timeoutSpy.mockRestore();
